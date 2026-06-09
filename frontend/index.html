@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>教师作业批改助手</title>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<style>
+  :root{--bg:#f4f6fb;--card:#fff;--pri:#3b5bdb;--pri2:#4263eb;--ok:#2f9e44;--warn:#e8590c;--err:#e03131;--bd:#e3e8f0;--mut:#667085}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:#1d2433}
+  header{background:linear-gradient(135deg,#3b5bdb,#5c7cfa);color:#fff;padding:18px 28px}
+  header h1{margin:0;font-size:20px}
+  header p{margin:4px 0 0;font-size:13px;opacity:.9}
+  .wrap{max-width:1080px;margin:0 auto;padding:20px}
+  .bar{display:flex;gap:16px;flex-wrap:wrap;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;margin-bottom:16px}
+  .field{display:flex;flex-direction:column;gap:6px;min-width:220px;flex:1}
+  .field label{font-size:13px;color:var(--mut);font-weight:600}
+  select,input[type=text],textarea{font:inherit;padding:9px 11px;border:1px solid var(--bd);border-radius:8px;background:#fff;width:100%}
+  textarea{resize:vertical;min-height:120px;line-height:1.6}
+  .hint{font-size:12px;color:var(--mut)}
+  .tabs{display:flex;gap:8px;margin-bottom:14px}
+  .tab{padding:9px 16px;border-radius:8px;cursor:pointer;border:1px solid var(--bd);background:#fff;font-size:14px}
+  .tab.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+  .panel{display:none}.panel.on{display:block}
+  .card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:18px;margin-bottom:14px}
+  .row{display:flex;gap:12px;flex-wrap:wrap}
+  button{font:inherit;font-weight:600;border:none;border-radius:8px;padding:10px 18px;cursor:pointer;background:var(--pri);color:#fff}
+  button.ghost{background:#eef2ff;color:var(--pri)}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .params .field{min-width:280px}
+  .result{border-left:4px solid var(--ok)}
+  .result.fail{border-left-color:var(--err)}
+  .res-head{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px}
+  .score{font-size:30px;font-weight:800;color:var(--pri)}
+  .score small{font-size:14px;color:var(--mut);font-weight:500}
+  .dim{display:flex;gap:12px;padding:9px 0;border-top:1px dashed var(--bd)}
+  .dim .name{min-width:130px;font-weight:600;font-size:14px}
+  .dim .bar2{flex:1}
+  .meter{height:8px;background:#eef1f6;border-radius:6px;overflow:hidden;margin:5px 0}
+  .meter i{display:block;height:100%;background:linear-gradient(90deg,#4263eb,#5c7cfa)}
+  .fb{font-size:13px;color:#344054}
+  .tag{display:inline-block;font-size:12px;padding:2px 9px;border-radius:20px;background:#eef2ff;color:var(--pri);margin-left:8px}
+  .err-box{background:#fff5f5;border:1px solid #ffc9c9;color:var(--err);padding:12px;border-radius:8px}
+  .comment{background:#f8f9fc;border-radius:8px;padding:11px;margin-top:10px;font-size:14px}
+  .comment b{color:var(--pri)}
+  .file-list{font-size:13px;color:var(--mut);margin-top:6px}
+  .report{background:#fff;border:1px solid var(--bd);border-radius:12px;padding:22px;line-height:1.7}
+  .report table{border-collapse:collapse;width:100%;margin:10px 0}
+  .report th,.report td{border:1px solid var(--bd);padding:7px 10px;font-size:14px;text-align:left}
+  .report h2{font-size:18px;margin-top:18px}
+  .spin{display:inline-block;width:15px;height:15px;border:2px solid #fff6;border-top-color:#fff;border-radius:50%;animation:s .8s linear infinite;vertical-align:-2px;margin-right:6px}
+  @keyframes s{to{transform:rotate(360deg)}}
+  .status{font-size:12px;padding:4px 10px;border-radius:20px}
+  .status.ok{background:#ebfbee;color:var(--ok)}
+  .status.no{background:#fff0f0;color:var(--err)}
+</style>
+</head>
+<body>
+<header>
+  <h1>📝 教师作业批改助手</h1>
+  <p>选课程 · 选模型 · 上传或粘贴作业 → 结构化批改结果 + 全班学情报告</p>
+</header>
+
+<div class="wrap">
+  <!-- 顶部：模型 + 学科 + 健康状态 -->
+  <div class="bar">
+    <div class="field">
+      <label>批改大模型</label>
+      <select id="model"></select>
+      <span class="hint" id="modelDesc"></span>
+    </div>
+    <div class="field">
+      <label>课程 / 学科</label>
+      <select id="subject"></select>
+    </div>
+    <div class="field" style="flex:0;min-width:auto;justify-content:flex-end">
+      <label>服务状态</label>
+      <div><span id="health" class="status">检测中…</span></div>
+    </div>
+  </div>
+
+  <!-- 题面参数（随学科动态渲染） -->
+  <div class="card params">
+    <label style="font-weight:600;font-size:14px">题面信息（供模型对照评分）</label>
+    <div id="paramBox" class="row" style="margin-top:10px"></div>
+  </div>
+
+  <div class="tabs">
+    <div class="tab on" data-tab="single">单篇批改</div>
+    <div class="tab" data-tab="batch">批量批改 + 学情报告</div>
+  </div>
+
+  <!-- 单篇 -->
+  <div class="panel on" id="panel-single">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <label style="font-weight:600">学生作业（支持文字粘贴 / txt·docx·pdf / 图片 OCR）</label>
+        <div class="row">
+          <input type="file" id="fileSingle" accept=".txt,.md,.docx,.pdf,.jpg,.jpeg,.png,.webp,.bmp" style="display:none" />
+          <button class="ghost" onclick="document.getElementById('fileSingle').click()">📎 上传文档/图片</button>
+        </div>
+      </div>
+      <textarea id="hw" placeholder="粘贴学生作业全文，或点击右上「上传文档」自动解析…"></textarea>
+      <div class="file-list" id="singleFileInfo"></div>
+      <div style="margin-top:12px"><button id="btnGrade" onclick="gradeOne()">开始批改</button></div>
+    </div>
+    <div id="singleResult"></div>
+  </div>
+
+  <!-- 批量 -->
+  <div class="panel" id="panel-batch">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <label style="font-weight:600">批量上传（一份作业一个文件，可多选；支持 txt·docx·pdf·图片）</label>
+        <input type="file" id="fileBatch" accept=".txt,.md,.docx,.pdf,.jpg,.jpeg,.png,.webp,.bmp" multiple />
+      </div>
+      <div class="file-list" id="batchFileInfo">尚未选择文件</div>
+      <div style="margin-top:12px" class="row">
+        <button id="btnBatch" onclick="gradeBatch()" disabled>批量批改</button>
+        <button id="btnReport" class="ghost" onclick="genReport()" disabled>生成学情报告</button>
+      </div>
+    </div>
+    <div id="batchResult"></div>
+    <div id="reportBox"></div>
+  </div>
+</div>
+
+<script>
+const API = location.origin;
+let SUBJECTS = {}, MODELS = [], classData = [];
+
+const DIM_LABEL = {
+  content_understanding:"内容/情感理解", reality_connection:"结合现实",
+  language_expression:"语言表达", formatting_accuracy:"规范与字词",
+  logic_and_steps:"逻辑与步骤", calculation_accuracy:"计算准确性",
+  expression_standard:"表达与书写", content_completion:"内容与任务",
+  language_accuracy:"语言准确性", vocabulary_structure:"词汇与句型",
+  coherence_organization:"篇章组织与衔接"
+};
+const DIM_MAX = {
+  content_understanding:40, reality_connection:30, language_expression:20, formatting_accuracy:10,
+  logic_and_steps:60, calculation_accuracy:20, expression_standard:20,
+  content_completion:30, language_accuracy:30, vocabulary_structure:20, coherence_organization:20
+};
+
+async function init(){
+  // 健康检查
+  try{
+    const h = await (await fetch(API+"/api/health")).json();
+    const el = document.getElementById("health");
+    const parts=[]; if(h.zhipu_key)parts.push("智谱✓"); if(h.lingjing_ready)parts.push("灵境✓");
+    if(parts.length){el.className="status ok";el.textContent="已就绪 "+parts.join(" ");}
+    else{el.className="status no";el.textContent="未配置密钥";}
+  }catch(e){document.getElementById("health").textContent="后端未连接";}
+
+  MODELS = (await (await fetch(API+"/api/models")).json()).models;
+  const ms = document.getElementById("model");
+  MODELS.forEach(m=>{const o=document.createElement("option");o.value=m.id;o.textContent=m.label;ms.appendChild(o);});
+  ms.onchange=()=>{document.getElementById("modelDesc").textContent=(MODELS.find(m=>m.id===ms.value)||{}).desc||"";};
+  ms.onchange();
+
+  const subs = (await (await fetch(API+"/api/subjects")).json()).subjects;
+  subs.forEach(s=>SUBJECTS[s.id]=s);
+  const ss = document.getElementById("subject");
+  subs.forEach(s=>{const o=document.createElement("option");o.value=s.id;o.textContent=s.label;ss.appendChild(o);});
+  ss.onchange=renderParams; renderParams();
+
+  document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{
+    document.querySelectorAll(".tab").forEach(x=>x.classList.remove("on"));
+    document.querySelectorAll(".panel").forEach(x=>x.classList.remove("on"));
+    t.classList.add("on"); document.getElementById("panel-"+t.dataset.tab).classList.add("on");
+  });
+}
+
+function renderParams(){
+  const s = SUBJECTS[document.getElementById("subject").value];
+  const box = document.getElementById("paramBox"); box.innerHTML="";
+  s.params.forEach(p=>{
+    const f=document.createElement("div");f.className="field";
+    f.innerHTML=`<label>${p.label}${p.required?' *':''}</label>
+      <textarea data-pk="${p.key}" style="min-height:64px" placeholder="${p.label}"></textarea>`;
+    box.appendChild(f);
+  });
+}
+function collectParams(){
+  const o={}; document.querySelectorAll("#paramBox [data-pk]").forEach(t=>o[t.dataset.pk]=t.value.trim()); return o;
+}
+function curModel(){return document.getElementById("model").value;}
+function curSubject(){return document.getElementById("subject").value;}
+
+// ── 单篇 ──
+document.getElementById("fileSingle").onchange = async (e)=>{
+  const f=e.target.files[0]; if(!f)return;
+  document.getElementById("singleFileInfo").textContent="解析中：("+f.name+")…";
+  const fd=new FormData(); fd.append("file",f);
+  const r=await (await fetch(API+"/api/parse",{method:"POST",body:fd})).json();
+  if(r.ok){document.getElementById("hw").value=r.text;document.getElementById("singleFileInfo").textContent="✓ 已解析："+f.name;}
+  else{document.getElementById("singleFileInfo").textContent="✗ 解析失败："+r.error;}
+};
+
+async function gradeOne(){
+  const hw=document.getElementById("hw").value.trim();
+  if(!hw){alert("请粘贴或上传作业内容");return;}
+  const btn=document.getElementById("btnGrade"); btn.disabled=true; btn.innerHTML='<span class="spin"></span>批改中…';
+  try{
+    const res=await (await fetch(API+"/api/grade",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({model_id:curModel(),subject:curSubject(),params:collectParams(),homework:hw})})).json();
+    document.getElementById("singleResult").innerHTML=renderCard(res);
+  }catch(e){document.getElementById("singleResult").innerHTML=`<div class="card"><div class="err-box">请求失败：${e}</div></div>`;}
+  btn.disabled=false; btn.textContent="开始批改";
+}
+
+// ── 批量 ──
+let batchFiles=[];
+document.getElementById("fileBatch").onchange=(e)=>{
+  batchFiles=[...e.target.files];
+  document.getElementById("batchFileInfo").textContent=batchFiles.length?("已选 "+batchFiles.length+" 份："+batchFiles.map(f=>f.name).join("、")):"尚未选择文件";
+  document.getElementById("btnBatch").disabled=batchFiles.length===0;
+};
+
+async function gradeBatch(){
+  const btn=document.getElementById("btnBatch"); btn.disabled=true; btn.innerHTML='<span class="spin"></span>批改中…';
+  // 先解析所有文件
+  const homeworks=[];
+  for(const f of batchFiles){
+    const fd=new FormData(); fd.append("file",f);
+    const r=await (await fetch(API+"/api/parse",{method:"POST",body:fd})).json();
+    homeworks.push({name:f.name, content:r.ok?r.text:""});
+  }
+  try{
+    const out=await (await fetch(API+"/api/grade/batch",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({model_id:curModel(),subject:curSubject(),params:collectParams(),homeworks})})).json();
+    classData=out.class_data||[];
+    document.getElementById("batchResult").innerHTML=
+      `<div class="card"><b>批改完成</b>：共 ${out.results.length} 份，成功 ${classData.length} 份。</div>`+
+      out.results.map((r,i)=>renderCard(r, batchFiles[i]?.name)).join("");
+    document.getElementById("btnReport").disabled=classData.length===0;
+  }catch(e){document.getElementById("batchResult").innerHTML=`<div class="card"><div class="err-box">请求失败：${e}</div></div>`;}
+  btn.disabled=false; btn.textContent="批量批改";
+}
+
+async function genReport(){
+  const btn=document.getElementById("btnReport"); btn.disabled=true; btn.innerHTML='<span class="spin"></span>生成中…';
+  try{
+    const r=await (await fetch(API+"/api/report",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({model_id:curModel(),class_data:classData})})).json();
+    if(r.ok){document.getElementById("reportBox").innerHTML=
+      `<div class="report"><h2 style="margin-top:0">📊 学情分析报告</h2>${marked.parse(r.report||"")}</div>`;}
+    else{document.getElementById("reportBox").innerHTML=`<div class="card"><div class="err-box">${r.error||"生成失败"}</div></div>`;}
+  }catch(e){document.getElementById("reportBox").innerHTML=`<div class="card"><div class="err-box">请求失败：${e}</div></div>`;}
+  btn.disabled=false; btn.textContent="生成学情报告";
+}
+
+// ── 渲染批改卡片 ──
+function renderCard(res, fname){
+  const title = fname?`<span class="tag">${fname}</span>`:"";
+  if(!res.success){
+    return `<div class="card result fail"><div class="res-head"><b>批改未通过</b>${title}</div>
+      <div class="err-box" style="margin-top:10px">${res.error_message||"未知错误"}</div></div>`;
+  }
+  // Markdown 形态（如灵境矩阵 Agent 输出）：直接渲染报告
+  if(res.format==="markdown"){
+    return `<div class="card result"><div class="res-head"><b>批改报告</b>${title}
+      <span class="tag">Markdown</span></div>
+      <div class="report" style="border:none;padding:6px 0">${marked.parse(res.markdown||"")}</div></div>`;
+  }
+  const d=res.data||{}; const dims=d.dimensions||{};
+  const dimHtml=Object.keys(dims).map(k=>{
+    const v=dims[k]||{}; const max=DIM_MAX[k]||100; const pct=Math.max(0,Math.min(100,(v.score/max*100)||0));
+    return `<div class="dim"><div class="name">${DIM_LABEL[k]||k}<br><small style="color:#888">${v.score} / ${max}</small></div>
+      <div class="bar2"><div class="meter"><i style="width:${pct}%"></i></div><div class="fb">${v.feedback||""}</div></div></div>`;
+  }).join("");
+  return `<div class="card result">
+    <div class="res-head">
+      <div><b>${d.student_name||"匿名"}</b>${title}</div>
+      <div class="score">${d.total_score}<small> / 100</small></div>
+    </div>
+    ${dimHtml}
+    ${d.overall_comment?`<div class="comment"><b>总评：</b>${d.overall_comment}</div>`:""}
+    ${d.improvement_advice?`<div class="comment"><b>改进建议：</b>${d.improvement_advice}</div>`:""}
+  </div>`;
+}
+
+init();
+</script>
+</body>
+</html>
